@@ -1,17 +1,31 @@
-
 import { SaveModal } from "./save-modal";
 import { TooltipButton } from "./tooltip-button";
 import { db } from "@/config/firebase.config";
 import { useWebSpeech } from "@/hooks/useWebSpeech";
 import { chatSession } from "@/scripts";
 import { useAuth } from "@clerk/clerk-react";
-import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
-import { CircleStop, Loader, Mic, RefreshCw, Save, Video, VideoOff, WebcamIcon } from "lucide-react";
+import {
+  addDoc,
+  collection,
+  getDocs,
+  query,
+  serverTimestamp,
+  where,
+} from "firebase/firestore";
+import {
+  CircleStop,
+  Loader,
+  Mic,
+  RefreshCw,
+  Save,
+  Video,
+  VideoOff,
+  WebcamIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import WebCam from "react-webcam";
 import { toast } from "sonner";
-
 
 interface RecordAnswerProps {
   question: { question: string; answer: string };
@@ -59,20 +73,30 @@ export const RecordAnswer = ({
         Correct Answer: "${question.answer}"
         User Answer: "${userAnswer}"
         Rate the answer from 1 to 10 and give constructive feedback.
-        Respond with JSON: { "ratings": number, "feedback": string }
+        Respond ONLY with JSON in this exact format:
+        {
+          "ratings": number,
+          "feedback": string
+        }
       `;
 
       try {
         setIsAiGenerating(true);
+
         const response = await chatSession.sendMessage(prompt);
-        const cleanText = response.response.text().replace(/(```|json)/g, "");
-        const result = JSON.parse(cleanText);
+        const rawText = await response.response.text();
+
+        // Extract only JSON from the AI response
+        const cleanText = rawText.match(/{[\s\S]*}/)?.[0];
+        if (!cleanText) throw new Error("No valid JSON found in AI response");
+
+        const result: AIResponse = JSON.parse(cleanText);
         setAiResult(result);
       } catch (err) {
         toast.error("AI Error", {
           description: "Could not generate AI feedback",
         });
-        console.error(err);
+        console.error("AI feedback error:", err);
         setAiResult({ ratings: 0, feedback: "AI failed" });
       } finally {
         setIsAiGenerating(false);
@@ -173,13 +197,7 @@ export const RecordAnswer = ({
         />
         <TooltipButton
           content="Save Result"
-          icon={
-            isAiGenerating ? (
-              <Loader className="animate-spin" />
-            ) : (
-              <Save />
-            )
-          }
+          icon={isAiGenerating ? <Loader className="animate-spin" /> : <Save />}
           onClick={() => setOpen(true)}
           disbaled={!aiResult}
         />
